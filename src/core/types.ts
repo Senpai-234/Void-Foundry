@@ -1,0 +1,476 @@
+import type { ClaudeBalance, ClaudeState } from "./claude";
+import type { Decimal } from "./decimal";
+
+export type ResourceId = "ore" | "metal" | "crystals" | "credits" | "computeCores";
+export const RESOURCE_IDS: readonly ResourceId[] = ["ore", "metal", "crystals", "credits", "computeCores"];
+export type GeneratorId = string;
+
+export interface GameState {
+  /** Epoch ms of the last simulated moment. Time always comes from timestamps, never from tick counts. */
+  lastTickAt: number;
+  resources: Record<ResourceId, Decimal>;
+  /** Owned count per generator id. */
+  generators: Record<GeneratorId, number>;
+  stats: {
+    producedOre: Decimal;
+    producedMetal: Decimal;
+  };
+  claude: ClaudeState;
+  settings: Settings;
+  /** Seed of the procedurally generated solar system; fixed for a playthrough. */
+  systemSeed: number;
+  fields: FieldState;
+  story: StoryState;
+  /** Level per structure id (0 or missing: not built). */
+  structures: Record<string, number>;
+  /** Bought upgrade ids. */
+  upgrades: string[];
+  /** Settlements on planets, keyed by planet id of the generated system. */
+  planets: Record<string, PlanetColony>;
+  tech: TechState;
+  difficulty: Difficulty;
+  ship: ShipState;
+  /**
+   * Slots keyed "base:type:index" (base "ship" or a space station id like "s1"): solar panels on arms ("solar")
+   * and interior slots in a row ("slot", one generator kind each; drones included, then the slot is their hangar).
+   */
+  bays: Record<string, Bay>;
+  /** Owned units that sit in no slot (removed or no room): kept, never lost. */
+  depot: Record<GeneratorId, number>;
+  /** Hull, modules and the travelling trader. */
+  vessel: VesselState;
+  /** Space stations (outposts) at fields and planets, at most one per place. */
+  stations: SpaceStation[];
+  /** The trade station: where it is (null: not built yet). */
+  trade: { at: ShipLocation | null };
+  /** Trade station services: visitors, fees, contracts. */
+  station: StationState;
+  /** Old storage stations per asteroid field (before space stations): kept until emptied, no longer filled. */
+  storages: Record<string, FieldStorage>;
+}
+
+/**
+ * Where the ship is: "field:<id>", "planet:<id>" or "station:<structureId>".
+ * At the active field the drones deliver straight into the hold.
+ */
+export type ShipLocation = string;
+
+export interface ShipState {
+  /** null while travelling. */
+  at: ShipLocation | null;
+  travel: { from: ShipLocation; to: ShipLocation; departAt: number; arriveAt: number } | null;
+}
+
+export type StorageKind = "simple" | "complex";
+export type StorageItem = "ore" | "crystals";
+export type StorageSlot = { item: StorageItem; amount: number } | null;
+
+export interface StorageStation {
+  level: number;
+  slots: StorageSlot[];
+}
+
+export type FieldStorage = Partial<Record<StorageKind, StorageStation>>;
+
+export interface StorageDef {
+  startSlots: number;
+  slotsPerLevel: number;
+  maxSlots: number;
+  /** Grid width in the storage window. */
+  columns: number;
+  /** Most units one slot holds. */
+  stack: number;
+  cost: { resource: ResourceId; base: number; growth: number };
+}
+
+export interface StorageBalance {
+  kinds: Record<StorageKind, StorageDef>;
+  /** Map units per second. */
+  shipSpeed: number;
+  /** Ore burnt per flight: distance / distancePerOre, times (1 + perTech * researched nodes). */
+  fuel: { distancePerOre: number; perTech: number; emergencySlowdown: number };
+  minTravelSeconds: number;
+}
+
+export interface TechState {
+  unlocked: string[];
+  /** A probe on its way to the Aurex access point and back. Unlocks its node on return; never fails. */
+  probe: { node: string; departAt: number; returnAt: number } | null;
+}
+
+export type TechUnlock =
+  | { kind: "generator"; id: GeneratorId }
+  | { kind: "structure"; id: string }
+  | { kind: "upgrade"; id: string }
+  | { kind: "colonies" }
+  | { kind: "tradePosts" }
+  | { kind: "storage"; id: StorageKind }
+  /** Aurex certificate: drones may mine on planets. */
+  | { kind: "planetMining" }
+  /** One more space station may be built (the first node brings the blueprint). */
+  | { kind: "stations" }
+  /** Drones reach one field further along the belt. */
+  | { kind: "droneRange" };
+
+export interface TechNode {
+  id: string;
+  nameKey: string;
+  descKey: string;
+  /** Column in the tree; also sets the probe flight time. */
+  tier: number;
+  /** Row inside the column. */
+  row: number;
+  prerequisites: string[];
+  /** Extra condition besides the prerequisites, e.g. a station level. */
+  requires?: Requirement;
+  cost: { resource: ResourceId; amount: number };
+  unlocks: TechUnlock;
+}
+
+export interface PlanetColony {
+  /** Copied from the system so the core needs no access to the generator. */
+  kind: PlanetKindId;
+  /** Position from the star (0 = innermost); farther planets cost more. */
+  index: number;
+  outpost: number;
+  tradePost: boolean;
+}
+
+export type PlanetKindId = "lava" | "rocky" | "ocean" | "ice" | "gas";
+
+export interface PlanetKindDef {
+  /** Output per outpost level and second; energy is supplied, not stored. */
+  output: { resource: ResourceId | "energy"; rate: number };
+  descKey: string;
+}
+
+export interface ColonyBalance {
+  kinds: Record<PlanetKindId, PlanetKindDef>;
+  outpostCost: { resource: ResourceId; base: number; growth: number; perIndex: number };
+  outpostMaxLevel: number;
+  tradePostCost: { resource: ResourceId; base: number; perIndex: number };
+  /** +this share on all credits per planetary trade post. */
+  tradePostBonus: number;
+  requires: Requirement;
+}
+
+export type Difficulty = "easy" | "normal" | "hard";
+export const DIFFICULTIES: readonly Difficulty[] = ["easy", "normal", "hard"];
+
+export interface DifficultyDef {
+  /** Factor on all production. */
+  production: number;
+  /** Factor on what probes carry to the access point. */
+  techCost: number;
+  startingOre: number;
+}
+
+export type TextureQuality = "low" | "medium" | "high";
+
+export interface Settings {
+  /** Windows toast when Claude waits for the player. Off by default (the game stays quiet). */
+  notifyWhenWaiting: boolean;
+  /** Frame rate cap of the map (15-120). */
+  maxFps: number;
+  /** Lower the frame rate while the window has no focus. */
+  throttleBackground: boolean;
+  /** Detail of planet, asteroid and ship textures. */
+  textureQuality: TextureQuality;
+}
+
+export interface FieldState {
+  scouted: string[];
+  /** Field the mining drones work on. */
+  active: string;
+  /** Running survey; finishes by itself, also while the game is closed. */
+  scouting: { id: string; doneAt: number } | null;
+}
+
+export interface StoryState {
+  introSeen: boolean;
+  /** Unlocked log entries in order. */
+  log: { id: string; at: number }[];
+  /** Number of log entries the player has already opened. */
+  read: number;
+}
+
+export type Cost = { resource: ResourceId; base: number; growth: number };
+
+export interface GeneratorDef {
+  id: GeneratorId;
+  nameKey: string;
+  descKey: string;
+  cost: Cost;
+  /** Output per owned unit and second. */
+  produces?: { resource: ResourceId; rate: number };
+  /** Input per owned unit and second (converters). */
+  consumes?: { resource: ResourceId; rate: number };
+  /** Positive: supplies energy, negative: needs energy. */
+  energy?: number;
+  /** Mining drones: live in interior slots and mine where they are deployed (only on site). */
+  mining?: boolean;
+  /** Produces nothing itself, only helps its neighbours in the ship (e.g. the power distributor). */
+  support?: boolean;
+  /** Shown and buyable once this many of another generator are owned. */
+  requires?: { generator: GeneratorId; count: number };
+}
+
+export interface FieldDef {
+  id: string;
+  nameKey: string;
+  /** Position along the belt, relative to the ship's start angle (radians). */
+  angleOffset: number;
+  /** Across the belt: -1 inner edge (towards the star) .. +1 outer edge. Outer fields yield more. */
+  radial?: number;
+  /**
+   * Dangerous field: needs this much defence to fly there, scout and mine. While the ship is parked there
+   * the hull takes damage (% of max per minute at the required defence, less with more); with at least half
+   * the hull left the field yields `bonus` times more.
+   */
+  danger?: { defense: number; damagePerMinute: number; bonus: number };
+  oreMultiplier: number;
+  /** Crystals per drone and second. */
+  crystalRate: number;
+  /** null: known from the start. */
+  survey: { resource: ResourceId; amount: number } | null;
+}
+
+export type Requirement =
+  | { kind: "structure"; structure: string; level: number }
+  | { kind: "produced"; resource: "ore" | "metal"; amount: number }
+  | { kind: "generator"; generator: GeneratorId; count: number }
+  | { kind: "stations"; count: number };
+
+export interface StructureDef {
+  id: string;
+  nameKey: string;
+  descKey: string;
+  /** Where it is: part of the trade station (built and upgraded there) or of the ship. */
+  site: "trade" | "interior";
+  maxLevel: number;
+  cost: Cost;
+  effect:
+    /** +perLevel to every production multiplier. */
+    | { kind: "productionBonus"; perLevel: number }
+    /** Sells `resource` automatically: rate per level and second, price in credits per unit. */
+    | { kind: "trade"; resource: ResourceId; ratePerLevel: number; price: number }
+    /** Ship expansion: one more interior slot per level. */
+    | { kind: "shipSlots" }
+    /** More solar slots around the ship. */
+    | { kind: "solarSlots" }
+    /** Bigger cargo hold. */
+    | { kind: "cargo" };
+  requires?: Requirement;
+}
+
+export type UpgradeTarget = "ore" | "metal" | "crystals" | "credits";
+
+export interface UpgradeDef {
+  id: string;
+  nameKey: string;
+  descKey: string;
+  cost: { resource: ResourceId; amount: number };
+  effect:
+    | { kind: "multiplier"; target: UpgradeTarget; value: number }
+    | { kind: "offlineCap"; hours: number }
+    /** Strengthens all neighbourhood bonuses in the ship (added to the layout strength). */
+    | { kind: "layoutStrength"; value: number };
+  requires?: Requirement;
+}
+
+export type StoryTrigger =
+  | { kind: "start" }
+  | { kind: "owned"; generator: GeneratorId; count: number }
+  | { kind: "produced"; resource: "ore" | "metal"; amount: number }
+  | { kind: "resource"; resource: ResourceId; amount: number }
+  | { kind: "scouted"; count: number }
+  | { kind: "structure"; structure: string; level: number }
+  | { kind: "outposts"; count: number }
+  /** Visitor ships that docked at the trade station. */
+  | { kind: "visits"; count: number }
+  | { kind: "stations"; count: number };
+
+export interface StoryEntry {
+  id: string;
+  from: "aurex" | "helion" | "ship";
+  titleKey: string;
+  bodyKey: string;
+  trigger: StoryTrigger;
+}
+
+/** A container docked at a space station: a storage of either kind. */
+export interface StationContainer extends StorageStation {
+  kind: StorageKind;
+}
+
+/** An outpost at a field or planet: interior slots (drones), solar panels and containers like the ship. */
+export interface SpaceStation {
+  /** "s1", "s2", ...: also the base of its slots ("s1:slot:0"). */
+  id: string;
+  /** "field:<id>" or "planet:<id>". */
+  at: ShipLocation;
+  containers: StationContainer[];
+}
+
+/** "ship" or a space station id. */
+export type BaseId = string;
+export type BayType = "solar" | "slot";
+
+/** One slot: a solar panel or an interior slot, with a level (= units stacked there). */
+export interface Bay {
+  kind: GeneratorId;
+  level: number;
+  /** Drone slots: where the drones mine ("field:x" or "planet:y"), always on site; null = not deployed. */
+  target: string | null;
+}
+
+export type ModuleCategory = "mining" | "hull" | "defense";
+export type Rarity = "common" | "rare" | "epic";
+
+export interface ShipModule {
+  id: number;
+  category: ModuleCategory;
+  rarity: Rarity;
+}
+
+export interface ModuleOffer {
+  /** Unique per offer, so it can be bought only once. */
+  key: string;
+  category: ModuleCategory;
+  rarity: Rarity;
+  price: number;
+}
+
+export interface VesselState {
+  /** Hull integrity as a share of the maximum (0..1; max = base + hull modules). */
+  hull: number;
+  /** Installed modules (at most the module slots). */
+  modules: ShipModule[];
+  /** Bought but not installed. */
+  cargo: ShipModule[];
+  /** A travelling trader waiting for the player, or null. */
+  trader: { arrivedAt: number; offers: ModuleOffer[] } | null;
+  nextTraderAt: number;
+  nextId: number;
+  /** Offer keys already bought (recent ones). */
+  bought: string[];
+}
+
+export interface VesselBalance {
+  hullBase: number;
+  defenseBase: number;
+  moduleSlots: number;
+  slotsPerExpansion: number;
+  maxModuleSlots: number;
+  /** Bonus per module by rarity (common, rare, epic): mining as a share (0.015 = +1.5 %). */
+  values: Record<ModuleCategory, readonly number[]>;
+  caps: Record<ModuleCategory, number>;
+  prices: readonly number[];
+  rarityChance: { rare: number; epic: number };
+  /** Share of max hull per minute. */
+  repairPerMinute: number;
+  /** Dangerous fields pay their bonus only above this share of max hull. */
+  bonusHullShare: number;
+  traderMinutes: number;
+  shopHours: number;
+}
+
+export type FeeLevel = "low" | "mid" | "high";
+
+export interface Contract {
+  id: number;
+  from: "aurex" | "trader";
+  resource: "ore" | "metal" | "crystals";
+  amount: number;
+  reward: { resource: "credits" | "computeCores"; amount: number };
+  expiresAt: number;
+}
+
+export interface StationState {
+  fee: FeeLevel;
+  fuelSales: boolean;
+  repairs: boolean;
+  rent: boolean;
+  /** Docked visitors so far (fractional: visitors arrive as a rate). */
+  visits: number;
+  contracts: Contract[];
+  /** Counter for contract ids and their seeds. */
+  nextContract: number;
+}
+
+export interface BayBalance {
+  /** Solar arms and interior slots of the ship. */
+  ship: { solar: number; slots: number };
+  slotsPerExpansion: number;
+  /** Units one ship slot or solar panel holds (= its highest level). */
+  maxLevel: number;
+  /** Energy of a panel: base energy x solarGrowth^(level - 1), times the sun factor. */
+  solarGrowth: number;
+  /** Sun factor = belt distance / distance, clamped. */
+  sun: { min: number; max: number };
+  /** Fields on the outer half of the belt. */
+  outerField: { ore: number; crystals: number };
+  /** Every space station: solar arms and interior slots (drones only). */
+  station: { solar: number; slots: number };
+  solarPerRing: number;
+  /** Planet yields per drone (multiplier on its ore rate, crystals per second). */
+  planets: Partial<Record<"lava" | "rocky" | "ocean" | "ice" | "gas", { ore: number; crystals: number }>>;
+}
+
+export interface StationBalance {
+  containerBays: number;
+  /** Bays a container takes. */
+  containerSize: Record<StorageKind, number>;
+  /** Visitors per hour per trade station level. */
+  visitorsPerHour: number;
+  fees: Record<FeeLevel, { credits: number; traffic: number }>;
+  fuel: { amount: number; price: number };
+  repair: { metal: number; credits: number };
+  rentPerSlotSecond: number;
+  market: { metal: number; crystals: number; swing: number };
+  contracts: { offers: number; hours: number };
+  /** Space stations: the first is free, then metal and credits, times growth for each further one. */
+  build: { metal: number; credits: number; growth: number };
+  /** Production bonus per space station. */
+  productionPerStation: number;
+  /** Credits to move the trade station to another place. */
+  relocate: number;
+  /** Price factors by place: metal sells worse near the star and better far out, crystals better far out. */
+  placePrices: { metalInner: number; metalOuter: number; crystalsOuter: number };
+}
+
+export interface CargoBalance {
+  /** Per resource (ore, metal, crystals) at cargo hold level 0. */
+  base: number;
+  /** Factor per cargo hold level. */
+  perLevel: number;
+}
+
+export interface LayoutBalance {
+  /** Refinery bonus per adjacent power distributor (neighbouring interior slot). */
+  distributor: number;
+  /** Cap of the summed bonus of one slot. */
+  capPerModule: number;
+}
+
+export interface GameRules {
+  generators: readonly GeneratorDef[];
+  fields: readonly FieldDef[];
+  story: readonly StoryEntry[];
+  structures: readonly StructureDef[];
+  upgrades: readonly UpgradeDef[];
+  colonies: ColonyBalance;
+  tech: readonly TechNode[];
+  /** Probe round trip in seconds per tier (index = tier - 1); the last value is used beyond. */
+  probeSeconds: readonly number[];
+  /** Survey time in seconds by how many fields are already scouted (index); the last value is used beyond. */
+  surveySeconds: readonly number[];
+  claude: ClaudeBalance;
+  difficulty: Readonly<Record<Difficulty, DifficultyDef>>;
+  storage: StorageBalance;
+  layout: LayoutBalance;
+  bays: BayBalance;
+  station: StationBalance;
+  vessel: VesselBalance;
+  cargo: CargoBalance;
+}

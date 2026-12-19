@@ -1,0 +1,113 @@
+# Fortschritt
+
+Reihenfolge laut Absprache (2026-12-12): Fokus auf die Claude-Integration (M2), dafür nur ein schlankes M0 + Mini-Core vorab.
+
+| Schritt | Stand |
+|---|---|
+| 1. Spike Transcripts (M2-Teil) | ✓ Ergebnisse in `docs/transcript-format.md`, Fixture in `tests/fixtures/transcript-sample.jsonl` |
+| 2. Gerüst (M0) + Mini-Core | ✓ Tauri 2 + React + Vite + Vitest, Save/Load mit Version, Migrationen, atomarem Schreiben und 3 Backups, Fenster-State, 1 Generator, Offline-Fortschritt mit Popup |
+| 3. Transcript-Watcher + Rechenkerne | ✓ Rust-Watcher (notify + 15-s-Poll, Byte-Offsets, Dedupe pro message.id/tool_use.id, Checkpoint zusammen mit dem Savegame), Parser mit Adapter-Interface, Rechenkerne mit Log-Formel, Tages-Softcap und Tool-Bonus, Tagesboost auf die Produktion, Save v2 mit Migration |
+| 4. Statusleiste + Hook-Setup | ✓ Statusleiste „arbeitet/wartet“ (Hooks + end_turn-Heuristik), Button „Hook einrichten/entfernen“ mit Backup der settings.json, optionale Windows-Benachrichtigung (aus), Save v3 |
+
+## Ausbau: Sonnensystem und Story (Plan vom 2026-12-12)
+| Schritt | Stand |
+|---|---|
+| 1. Sonnensystem als Vollbild-Karte (PixiJS) | ✓ prozedurales System aus Seed (Stern, 5–7 Planeten, Asteroidengürtel, Sternenhimmel mit Parallaxe), Zoom/Pan, Planeten anklickbar, max. 30 fps / 10 fps ohne Fokus / Pause wenn verdeckt, Save v4 |
+| 2. Story (Aurex Consortium) + Asteroidenbergbau | ✓ Intro und Logbuch (Aurex, abgefangene Helion-Signale, Bordcomputer), 4 Asteroidenfelder mit Vermessung, sichtbare Drohnen, Erz → Metall über Raffinerien, Energie aus Solararrays, Kristalle, schwere Drohnen, Save v5 |
+| 3. Raumstationen + Handel im All | ✓ Raumstation Nexus (5 Stufen, +15 % Produktion je Stufe), Handelsstationen für Metall und Kristalle (Credits), Aurex-Lizenzen (Multiplikatoren, Offline-Cap +12 h), Frachtshuttles auf der Karte, Save v6 |
+| 4. Expansion auf Planeten | ✓ Außenposten (5 Stufen) ab Nexus Stufe 3, Ertrag je Planetentyp (Lava → Metall, Gestein → Erz, Ozean → Credits, Eis → Kristalle, Gas → Energie), planetare Handelsposten (+20 % Credits), Lichter und Handelsposten auf der Karte, Save v7 |
+
+## Runde 2: Juliens Feedback (2026-12-12)
+| Teil | Stand |
+|---|---|
+| A. Logbuch-Popups, Einstellungsfenster (Leistung 15–120 fps, Benachrichtigungen), Claude-Status pro Projekt | ✓ |
+| B. Skill Tree unten links, fester Pfad, Tooltips; jede Freischaltung per Sonde zum Aurex Access Point (Stufe 1: 10 s hin und zurück, bis 240 s), erste Einheit kommt aus dem Tree, Save v9 | ✓ (alte Spielstände behalten ihre Freischaltungen) |
+| C. Aurex-Schiff + 3D-Nahansicht | ✓ three.js, nur beim Öffnen geladen und beim Schließen freigegeben. Ganz nah heranzoomen (oder Button „Nahansicht“) öffnet Schiff, Asteroidenfeld mit abbauenden Drohnen, Handelsstationen mit Shuttles, Planeten mit Stadtlichtern und Handelsposten, Access Point mit Sonde |
+
+## Runde 3: Juliens Feedback (2026-12-12)
+| Teil | Stand |
+|---|---|
+| Skill Tree als großes Fenster mit X | ✓ |
+| Startbildschirm mit 3 Slots, World Settings (Seed zufällig/eigen, Leicht/Normal/Schwer) | ✓ Saves liegen jetzt in `slot-1..3`, ein alter Save wird Slot 1, gelöschte Slots landen in `deleted/`; Save v10 |
+| Texturqualität Niedrig/Mittel/Hoch | ✓ Planetenoberflächen aus 3D-Noise im Web Worker (2D-Scheiben 128/256 px, 3D-Globen 1024/2048 px mit Relief und Lava-Glühen) |
+| Schiff steuern | ✓ Fliegen zu Feldern, Planeten und Handelsstationen (Flugzeit nach Entfernung, auch offline). Am aktiven Feld liefern die Drohnen ins Schiff, sonst ins Lager. Außenposten nur vor Ort, Handel per Hand an der Station; Save v11 |
+| Lagerstationen | ✓ Einfach 4→24 Plätze (Raster mit 4 Spalten), komplex 24→96 (12 Spalten), Stapel bis 150, einzeln oder alles entnehmen, Skill-Tree-Knoten nach dem Nexus |
+
+## Runde 4: Juliens Feedback (2026-12-12)
+| Teil | Stand |
+|---|---|
+| Grafik: Löcher in Asteroiden | ✓ Asteroiden sind jetzt geschlossene, glatte Körper (verschmolzene Ecken, Verformung nur nach Position); dazu Tone Mapping, Bloom (Mittel/Hoch), Atmosphärenrand an Planeten, Staub in Feldern |
+| Nexus als eigene Station | ✓ Eigene Station am Startpunkt mit Habitatringen je Stufe, Solarflügeln und Andockarm, deutlich größer als das Schiff. Anklickbar, man kann hinfliegen und andocken (2D und 3D) |
+| Access Point liefert nur Baupläne | ✓ Die Sonde bringt den Bauplan, gebaut wird unter „Bauen“ (auch Lizenzen/Upgrades). Startkapital leicht erhöht, damit die erste Drohne bezahlbar ist |
+| Permanenter Claude-Reiter | ✓ Immer sichtbar oben: wartende Projekte oben und hervorgehoben (mit Wartezeit), darunter arbeitende |
+
+## Runde 5: Juliens Feedback (2026-12-12)
+| Teil | Stand |
+|---|---|
+| Start am Access Point | ✓ Das Schiff kommt am Aurex Access Point an, kein Feld ist vermessen. Feld Alpha (20 Erz, 1 min) und Feld Beta (35 Erz, 3 min) sind sofort vermessbar; Startkapital 60 Erz (Leicht 75) reicht für eine Vermessung, den Drohnen-Bauplan und die erste Drohne |
+| Sonde startet vom Schiff | ✓ Auf der Karte fliegt die Sonde immer von der aktuellen Schiffsposition zum Access Point und zurück |
+| Stapelgrößen | ✓ Einfaches Lager 1000 pro Platz, komplexes Lager 5000 |
+
+## Runde 6: Erzverbrauch beim Fliegen (2026-12-12)
+- Ursache: Es gab keinen Treibstoff. Die -15/s waren die Raffinerien, die Erz aus dem Laderaum verarbeiten, während die Drohnen (Schiff nicht am Feld) ins Lager liefern. Darum lief der Verbrauch nach der Ankunft weiter.
+- Neu: echter Treibstoff. Ein Flug kostet einmal beim Start Erz (Entfernung / 50, mal 1 + 0,3 je erforschtem Knoten). Ohne genug Erz fliegt der Notantrieb kostenlos, aber dreimal so langsam (kein Festsitzen). Startkapital 85 Erz (Leicht 95, Schwer 90).
+- HUD: Tooltip auf der Erz-Rate zeigt Drohnen, Raffinerien und Handel einzeln.
+
+## Runde 7: Platzierung und Einstellungen (2026-12-12)
+| Teil | Stand |
+|---|---|
+| Solar Arrays heißen Solarpaneele | ✓ |
+| Vermessung | ✓ Nach Anzahl vermessener Felder: 10 s, 45 s, 3 min, dann 10 min |
+| FPS | ✓ Standard 60, Auswahl 30/60/120/144, Hintergrund-Drosselung (5 fps) abschaltbar; die Simulation läuft unabhängig davon auf Echtzeit |
+| Einstellungen | ✓ Eigene Datei `settings/` neben den Slots (atomar, 3 Backups), sofort bei jeder Änderung gespeichert, ungültige Werte einzeln auf Standard |
+| Bauplattform | ✓ Hex-Raster, 5 Startplätze, Nexus +2 je Stufe, Asteroiden-Segment (neuer Knoten + Bau, 3 Stufen) +4 je Stufe. Module statt Einzelgebäude: jeder Kauf erhöht die Stufe, neue Module auf freien Plätzen, Verschieben kostenlos (Tausch). Save v12, alte Gebäude werden automatisch zu Modulen |
+| Nachbarschaftsboni | ✓ Raffinerie +10 % je Solar- und je Drohnen-Nachbar, Solar auf sonnenzugewandtem Platz +25 %, Deckel +50 % pro Modul; addiert auf den Grundwert, nicht mit Upgrades multipliziert. Lizenz „Layout-Optimierer“ (+50 % Layout-Stärke) |
+| Terrain | ✓ Per Seed: sonnenzugewandte Plätze und Kristalladern (Kristalladern noch ohne Wirkung) |
+| Sichtbarkeit | ✓ Module in der Nahansicht unter dem Nexus (vorher unter dem Schiff), wachsen mit der Stufe |
+| Prestige: Verteiler-Knoten, „Baupläne speichern“ | offen, kommt mit dem Prestige-System |
+
+## Runde 8: Solar-Orbit, Hangars, Nexus-Dienste (2026-12-12)
+- [x] Solarpaneele kreisen auf eigenen Solarplätzen um Schiff (4, +2 je Solarring) und Nexus, nicht mehr auf der Plattform
+- [x] Drohnen wohnen in Hangars (Schiff 2, Nexus eigene), werden manuell an Feld/Planet in 8 s Reichweite eingesetzt; Schiffsdrohnen fliegen mit, außer sie bleiben bei Lager am Feld
+- [x] Planetenabbau nur mit Aurex-Zertifikat (Gestein Erz, Lava mehr Erz, Eis Kristalle)
+- [x] Plattform nur noch Verarbeitung + Energieverteiler (+15 % an Raffinerien)
+- [x] Nexus: 4 Container-Buchten (leicht 1, komplex 2), erster leichter Container gratis, Nexus-Fenster mit Tabs Übersicht/Lager/Dienste/Börse/Aufträge
+- [x] Dienste B1–B8: Anlegegebühren, Treibstoffverkauf, Werft, Börse mit schwankenden Preisen, Aufträge, Lagermiete, Helion-Besucher mit Story, sichtbare Besucherschiffe
+- [x] Save v13 (alte Drohnen bauen am aktiven Feld weiter ab)
+
+## Runde 9: Schiff, Module, Solar, Orbits, Sicht (2026-12-13)
+- [x] Alles bewegt sich: Umläufe aus der Uhrzeit (innen ~6 h, außen ~24 h), Felder/Nexus/Stationen drehen mit dem Gürtel, Access Point fest; Kamera folgt dem gewählten Objekt
+- [x] Nahansicht nutzt dieselbe Sonnenposition wie die Karte (Sonne sichtbar, Licht passt); am Feld zeigt die Schiffsansicht die Asteroiden
+- [x] Bauplattform entfernt: Innenraum mit 5 Slots (Schiffserweiterung +1, max. 3), ein Typ pro Slot, max. 10, Depot, Nachbarboni links/rechts
+- [x] Solar: große Paneele an ausfahrbaren Armen, drehen zur Sonne; 3 × 1,3^(Stufe−1), Sonnenfaktor 0,5–2; äußere Felder +30 % Erz und Kristalle
+- [x] Neues Schiffsmodell (Antrieb, Tanks, Gitter, Radiatoren, Wohnmodul, Hangar)
+- [x] Schiffsfenster (Klick aufs Schiff): Hülle, Abwehr, Module (gewöhnlich/selten/episch), Stationsladen, reisende Händler (warten), Trümmerzone Epsilon (gefährlich, Bonus bei halber Hülle)
+- [x] Save v15 (Plattform und Hangars wandern in den Innenraum, Rest ins Depot)
+
+## Runde 10: Drohnen, Solarflügel (2026-12-13)
+- [x] Drohnen wieder sichtbar; Solarflügel im ISS-Stil, weiter vom Rumpf, folgen der Sonne auf zwei Achsen; feste Länge, je Stufe eine Decke mehr
+
+## Runde 11: Raumstationen, Handelsstation, Abbau vor Ort (2026-12-13)
+- [x] Nexus wird zur Raumstation an Feld/Planet (max. 1 je Ort): 5 Innenraum-Slots, 4 Solarflügel, 4 Containerbuchten, erster einfacher Container gratis
+- [x] Drohnen liefern ans Schiff, wenn es da ist (Überlauf ins Stationslager), sonst ins Lager; Lager voll -> Drohnen pausieren
+- [x] Schiff nimmt bei Ankunft das Lager bis zur Frachtgrenze mit; Fracht 5.000 je Ressource × 1,5 je Frachtraum-Stufe
+- [x] Stationen: erste gratis, dann 4.000 Metall + 1.000 Credits × 3; Limit 1 + Stationsbau I–III
+- [x] Handelsstation (Metall + Kristalle) platzierbar, alle Dienste, Umzug 500 Credits, Ortspreise
+- [x] Abbau nur vor Ort, Drohnenreichweite I/II nach Gürtel-Nachbarn; globale Zuweisung nur noch Übersicht
+- [x] Save v16 (Nexus -> Station am nächsten Feld, Lager zusammengelegt, nichts geht verloren)
+
+## Runde 12: Lageranzeige, Paneele, Umlauf (2026-12-13)
+- [x] Stationslager zeigt Füllstand „340 / 1.000“ mit Balken (ab 90 % gelb, voll rot + „Lager voll“) und Inhalt nur für Ressourcen, die die Station erzeugen kann
+- [x] Container an der Station sind offene Käfige: Ladung steigt mit dem Füllstand, Lampe blau/gelb/rot
+- [x] Sonnenrichtung einmal pro Schiff/Station aus dem Objekt-Mittelpunkt in Weltkoordinaten, jede Sekunde aus der echten Umlaufposition neu; Test prüft, dass alle Paneele parallel stehen
+- [x] Handelsstation mit nachgeführten Solarflügeln; Radiatoren als getrennte helle Lamellen
+- [x] Umläufe schneller: innerster Planet 2 h, äußerste Bahn 8 h (vorher 6/24 h)
+
+## Offene Punkte
+- Besucher an Stationen sind noch nicht umgesetzt.
+- RAM-Budget auf ~450 MB angehoben (Release gemessen 448 MB, davon 37 MB die EXE, Rest WebView2).
+- Rechenkerne-Balancing (`claudeBalance` in `src/content/balance.ts`) ist eine erste Schätzung: 1 Session ≈ +14 %, 3 Sessions ≈ +25 %, 8 Sessions ≈ +30 % Produktion. Der Boost hängt an den heute verdienten Kernen und beginnt jeden Tag neu; die Kerne selbst bleiben als Währung (für Forschung in M3).
+- Beim allerersten Start wird vorhandene Transcript-Historie übersprungen (kein rückwirkender Bonus).
+- Transcript-Pfad lässt sich mit der Umgebungsvariable `VOID_FOUNDRY_TRANSCRIPTS` überschreiben (UI-Einstellung folgt).
+- Fixture enthält noch keine `end_turn`-Zeile; die Heuristik ist nur mit synthetischen Events getestet.
+- Der Hook ruft die Spiel-EXE selbst mit `--void-foundry-hook` auf (statt eines eigenen `tools/hook-writer`). Nach einem Umzug der EXE den Hook neu einrichten.

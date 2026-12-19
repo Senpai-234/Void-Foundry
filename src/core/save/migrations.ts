@@ -1,0 +1,110 @@
+import { hashSeed } from "../rng";
+
+/** Current savegame format version. Every format change bumps this and adds a migration below. */
+export const SAVE_VERSION = 16;
+
+type RawSave = Record<string, unknown>;
+
+/**
+ * migrations[n] turns a version-n save into a version-(n+1) save.
+ * Each entry needs a test with an old save as fixture in tests/fixtures/saves/.
+ */
+export const migrations: Record<number, (save: RawSave) => RawSave> = {
+  // v2: Claude-Code activity (Rechenkerne bookkeeping and coding stats).
+  1: (save) => ({ ...save, claude: null }),
+  // v3: player settings.
+  2: (save) => ({ ...save, settings: { notifyWhenWaiting: false } }),
+  // v4: procedurally generated solar system; old saves get a seed derived from their timestamp.
+  3: (save) => ({ ...save, systemSeed: hashSeed(typeof save.lastTickAt === "number" ? save.lastTickAt : 0) }),
+  // v5: metal and crystals, asteroid fields, story log. Old saves skip the intro.
+  4: (save) => ({
+    ...save,
+    fields: { scouted: ["alpha"], active: "alpha", scouting: null },
+    story: { introSeen: true, log: [], read: 0 },
+  }),
+  // v6: stations, trade (credits) and licences.
+  5: (save) => ({ ...save, structures: {}, upgrades: [] }),
+  // v7: planetary outposts and trade posts.
+  6: (save) => ({ ...save, planets: {} }),
+  // v8: performance settings.
+  // v9: development tree; owned content is marked as unlocked by reconcileTech() after loading.
+  8: (save) => ({ ...save, tech: { unlocked: [], probe: null } }),
+  9: (save) => ({ ...save, difficulty: "normal" }),
+  // The ship starts parked at the active field, so production goes on as before.
+  10: (save) => {
+    const fields = save.fields as { active?: unknown } | undefined;
+    const active = typeof fields?.active === "string" ? fields.active : "alpha";
+    return { ...save, ship: { at: `field:${active}`, travel: null }, storages: {} };
+  },
+  // v12: build platform; syncPlatform() puts the owned generators onto it after loading.
+  11: (save) => ({ ...save, platform: { modules: {} } }),
+  // v13: solar and hangar slots, Nexus containers and services; syncPlatform() fills the slots after loading.
+  12: (save) => ({ ...save, bays: {}, nexusStorage: [], station: null }),
+  // v14: the build platform is gone; the ship has interior slots (drone hangars become interior slots)
+  // and a depot. syncBays() puts everything else into free slots after loading; what does not fit goes to the depot.
+  13: (save) => {
+    const { platform: _platform, ...rest } = save;
+    void _platform;
+    const bays: Record<string, unknown> = {};
+    let slot = 0;
+    const old = typeof save.bays === "object" && save.bays ? (save.bays as Record<string, unknown>) : {};
+    for (const [key, bay] of Object.entries(old)) {
+      if (key.startsWith("ship:hangar:")) bays[`ship:slot:${slot++}`] = bay;
+      else bays[key] = bay;
+    }
+    return { ...rest, bays, depot: {} };
+  },
+  // v15: ship configuration (hull, modules, travelling traders); parseVessel() fills in a fresh ship.
+  14: (save) => ({ ...save, vessel: null }),
+  // v16: the Nexus becomes space station "s1" (its place is resolved by adoptLegacy() after loading), its hangars
+  // interior slots of at most 10 drones, its containers the station's; the trade stations one trade station.
+  // Drones no longer stay behind on their own.
+  15: (save) => {
+    const { nexusStorage, ...rest } = save;
+    const structures = typeof save.structures === "object" && save.structures ? (save.structures as Record<string, unknown>) : {};
+    const nexus = typeof structures.nexus === "number" && structures.nexus > 0;
+    const old = typeof save.bays === "object" && save.bays ? (save.bays as Record<string, Record<string, unknown>>) : {};
+    const bays: Record<string, unknown> = {};
+    let slot = 0;
+    for (const [key, bay] of Object.entries(old)) {
+      const { stay: _stay, ...b } = typeof bay === "object" && bay ? bay : {};
+      void _stay;
+      if (key.startsWith("nexus:solar:")) bays[key.replace("nexus:", "s1:")] = b;
+      else if (key.startsWith("nexus:hangar:")) {
+        // Split big hangars into slots of 10; what is left over goes to the depot when the slots are synced.
+        let level = typeof b.level === "number" ? b.level : 0;
+        while (level > 0) {
+          const n = Math.min(10, level);
+          bays[`s1:slot:${slot++}`] = { ...b, level: n };
+          level -= n;
+        }
+      } else bays[key] = b;
+    }
+    const trade = typeof structures.tradeMetal === "number" && structures.tradeMetal > 0 ? "station:tradeMetal" : null;
+    return {
+      ...rest,
+      bays,
+      stations: nexus ? [{ id: "s1", at: "station:nexus", containers: Array.isArray(nexusStorage) ? nexusStorage : [] }] : [],
+      trade: { at: trade },
+    };
+  },
+  7: (save) => ({ ...save, settings: { ...(typeof save.settings === "object" && save.settings ? save.settings : {}), maxFps: 15, throttleBackground: true } }),
+};
+
+export function migrate(save: RawSave): RawSave {
+  let current = save;
+  let version = current.version;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 1) {
+    throw new Error(`Invalid save version: ${String(version)}`);
+  }
+  if (version > SAVE_VERSION) {
+    throw new Error(`Save version ${version} is newer than this game (${SAVE_VERSION})`);
+  }
+  while (version < SAVE_VERSION) {
+    const fn = migrations[version];
+    if (!fn) throw new Error(`Missing migration from version ${version}`);
+    current = { ...fn(current), version: version + 1 };
+    version += 1;
+  }
+  return current;
+}
